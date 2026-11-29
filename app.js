@@ -1,5 +1,5 @@
 /* fedimarkov - UI + fedi fetching layer. */
-import { MarkovChain, cleanText } from './markov.js?v=5';
+import { MarkovChain, cleanText } from './markov.js?v=6';
 
 const $ = (id) => document.getElementById(id);
 const input = $('handle');
@@ -10,10 +10,13 @@ const statusEl = $('status');
 const errorEl = $('error');
 const feedEl = $('feed');
 const statsEl = $('stats');
+const profileEl = $('profile');
+const sentinelEl = $('sentinel');
 
 let abort = false;
 let chain = null;
 let postsUsed = 0;
+let profile = null;
 
 // ---------- handle parsing ----------
 
@@ -87,8 +90,17 @@ const MISSKEY_FAMILY = ['misskey', 'sharkey', 'firefish', 'iceshrimp', 'catodon'
 
 // ---------- mastodon-compatible ----------
 
-async function mastodonTexts(host, user, opts) {
+async function mastodonFetch(host, user, opts) {
   const acct = await fetchJson(`https://${host}/api/v1/accounts/lookup?acct=${encodeURIComponent(user)}`);
+  const profile = {
+    name: acct.display_name || acct.username,
+    handle: '@' + (acct.acct.includes('@') ? acct.acct : `${acct.acct}@${host}`),
+    avatar: acct.avatar || '',
+    url: acct.url || `https://${host}/@${acct.username}`,
+    posts: acct.statuses_count,
+    following: acct.following_count,
+    followers: acct.followers_count,
+  };
   const texts = [];
   let url = `https://${host}/api/v1/accounts/${acct.id}/statuses?limit=40` +
     `&exclude_reblogs=true&exclude_replies=${opts.includeReplies ? 'false' : 'true'}`;
@@ -108,7 +120,7 @@ async function mastodonTexts(host, user, opts) {
       : null;
     await sleep(120);
   }
-  return texts;
+  return { texts, profile };
 }
 
 function htmlToText(html) {
@@ -122,13 +134,22 @@ function htmlToText(html) {
 
 // ---------- misskey-compatible ----------
 
-async function misskeyTexts(host, user, opts) {
+async function misskeyFetch(host, user, opts) {
   const u = await fetchJson(`https://${host}/api/users/show`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username: user, host: null }),
   });
   if (!u || !u.id) throw new Error('user not found on that instance');
+  const profile = {
+    name: u.name || u.username,
+    handle: `@${u.username}@${u.host || host}`,
+    avatar: u.avatarUrl || '',
+    url: `https://${host}/@${u.username}`,
+    posts: u.notesCount,
+    following: u.followingCount,
+    followers: u.followersCount,
+  };
   const texts = [];
   let untilId = null;
   while (!abort) {
@@ -157,7 +178,7 @@ async function misskeyTexts(host, user, opts) {
     untilId = page[page.length - 1].id;
     await sleep(120);
   }
-  return texts;
+  return { texts, profile };
 }
 
 // ---------- UI ----------
@@ -173,12 +194,36 @@ function setBusy(b) {
   input.disabled = b;
 }
 
+const fmtCount = (n) => (typeof n === 'number' ? n.toLocaleString() : '?');
+
+function renderProfile() {
+  if (!profile) {
+    profileEl.hidden = true;
+    return;
+  }
+  const img = $('pavatar');
+  img.hidden = !profile.avatar;
+  if (profile.avatar) {
+    img.onerror = () => { img.hidden = true; };
+    img.src = profile.avatar;
+  }
+  const nameA = $('pname');
+  nameA.textContent = profile.name;
+  nameA.href = profile.url;
+  $('phandle').textContent = profile.handle;
+  $('pstats').textContent =
+    `${fmtCount(profile.posts)} posts · ${fmtCount(profile.following)} following · ${fmtCount(profile.followers)} followers`;
+  profileEl.hidden = false;
+}
+
 async function run() {
   abort = false;
   setError('');
   clearFeed();
   statsEl.textContent = '';
   chain = null;
+  profile = null;
+  renderProfile();
   let target;
   try {
     target = parseHandle(input.value);
@@ -195,26 +240,28 @@ async function run() {
     setStatus(`detecting software on ${target.host}...`);
     const software = await detectSoftware(target.host);
     setStatus(`${target.host} runs ${software}, fetching @${target.user}...`);
-    let texts;
+    let result;
     if (MISSKEY_FAMILY.includes(software) || software === 'misskey-compatible') {
-      texts = await misskeyTexts(target.host, target.user, opts);
+      result = await misskeyFetch(target.host, target.user, opts);
     } else if (software !== 'unknown') {
-      texts = await mastodonTexts(target.host, target.user, opts);
+      result = await mastodonFetch(target.host, target.user, opts);
     } else {
       throw new Error(`don't know how to talk to ${target.host} (no mastodon or misskey api)`);
     }
-    if (texts.length === 0) {
+    if (result.texts.length === 0) {
       setStatus('done');
       setError(`no usable posts found for @${target.user}@${target.host} (private, empty, or all boosts?)`);
       return;
     }
+    profile = result.profile;
+    renderProfile();
     const order = parseInt($('order').value, 10) || 2;
     const cleanOpts = { urls: $('stripurls').checked, mentions: $('stripmentions').checked, mfm: true };
     chain = new MarkovChain(order, {
       dedupe: $('dedupe').checked,
       minWords: parseInt($('minwords').value, 10) || 0,
     });
-    for (const t of texts) {
+    for (const t of result.texts) {
       const c = cleanText(t, cleanOpts);
       if (c) chain.addPost(c);
     }
@@ -241,26 +288,62 @@ function clearFeed() {
   resetBtn.disabled = true;
 }
 
+function avatarEl(cls) {
+  const img = document.createElement('img');
+  img.className = cls;
+  img.alt = '';
+  img.loading = 'lazy';
+  img.referrerPolicy = 'no-referrer';
+  if (profile && profile.avatar) {
+    img.onerror = () => { img.hidden = true; };
+    img.src = profile.avatar;
+  } else {
+    img.hidden = true;
+  }
+  return img;
+}
+
 function makeNoteEl(text) {
-  const note = document.createElement('div');
-  note.className = 'note';
-  const span = document.createElement('span');
-  span.className = 'note-text';
-  span.textContent = text;
+  const card = document.createElement('article');
+  card.className = 'note-card';
+
+  const head = document.createElement('header');
+  head.className = 'note-head';
+  head.appendChild(avatarEl('note-avatar'));
+  const who = document.createElement('div');
+  who.className = 'note-who';
+  const name = document.createElement('span');
+  name.className = 'note-name';
+  name.textContent = profile ? profile.name : '';
+  const handle = document.createElement('span');
+  handle.className = 'note-handle';
+  handle.textContent = profile ? profile.handle : '';
+  who.appendChild(name);
+  who.appendChild(handle);
+  head.appendChild(who);
+
+  const body = document.createElement('div');
+  body.className = 'note-text';
+  body.textContent = text;
+
+  const actions = document.createElement('footer');
+  actions.className = 'note-actions';
   const btn = document.createElement('button');
   btn.className = 'note-copy';
   btn.textContent = 'copy';
-  btn.addEventListener('click', async (e) => {
-    e.stopPropagation();
+  btn.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(text);
       btn.textContent = 'copied';
       setTimeout(() => { btn.textContent = 'copy'; }, 1200);
     } catch (err) { /* clipboard blocked; user can select text */ }
   });
-  note.appendChild(span);
-  note.appendChild(btn);
-  return note;
+  actions.appendChild(btn);
+
+  card.appendChild(head);
+  card.appendChild(body);
+  card.appendChild(actions);
+  return card;
 }
 
 function appendNotes(count) {
@@ -291,13 +374,14 @@ function resetFeed() {
   appendNotes(FEED_BATCH);
 }
 
-// Infinite scroll: deal more notes when nearing the bottom.
-feedEl.addEventListener('scroll', () => {
-  if (!chain || !feedEl.childElementCount) return;
-  if (feedEl.scrollTop + feedEl.clientHeight >= feedEl.scrollHeight - 200) {
-    appendNotes(10);
+// Infinite scroll: a sentinel after the feed deals more notes when it nears
+// the viewport. The window scrolls, so the feed is the page.
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (e.isIntersecting && chain && feedEl.childElementCount) appendNotes(10);
   }
-});
+}, { rootMargin: '600px' });
+io.observe(sentinelEl);
 
 fetchBtn.addEventListener('click', run);
 stopBtn.addEventListener('click', () => { abort = true; setStatus('stopping after current page...'); });

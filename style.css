@@ -25,7 +25,7 @@ body {
 }
 
 .wrap {
-  max-width: 720px;
+  max-width: 640px;
   margin: 0 auto;
   padding: 24px 16px 48px;
   container-type: inline-size;
@@ -137,32 +137,114 @@ button {
   .row { margin-bottom: 8px; }
 }
 
-.feed {
-  max-height: 60vh;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
+/* profile card for the fetched account */
+.profile-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  background: var(--layer);
+  padding: 12px;
+  margin-bottom: 8px;
 
-  /* only frame the feed once it has content */
-  &:has(.note) { border-top: 1px solid var(--border); }
+  .avatar {
+    width: 48px;
+    height: 48px;
+    object-fit: cover;
+    background: var(--border);
+    flex-shrink: 0;
+  }
+
+  .who { min-width: 0; }
+
+  .pname {
+    display: block;
+    font-weight: 600;
+    color: var(--text);
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:hover { color: var(--blue-hover); text-decoration: underline; }
+  }
+
+  .phandle {
+    color: var(--text-faint);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 12px;
+  }
+
+  .pstats {
+    margin-left: auto;
+    color: var(--text-faint);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 12px;
+    text-align: right;
+  }
 }
 
-.note {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border);
+/* the feed is the page: window scrolls, sentinel deals more */
+.feed { min-height: 0; }
+
+.sentinel { height: 1px; }
+
+.note-card {
   background: var(--layer);
+  padding: 12px;
+  margin-bottom: 8px;
 
   &:hover { background: var(--layer-hover); }
 
+  .note-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .note-avatar {
+    width: 32px;
+    height: 32px;
+    object-fit: cover;
+    background: var(--border);
+    flex-shrink: 0;
+  }
+
+  .note-who {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .note-name {
+    font-weight: 600;
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .note-handle {
+    color: var(--text-faint);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .note-text {
-    flex: 1;
     font-size: 14px;
     line-height: 1.5;
     white-space: pre-wrap;
     word-break: break-word;
+  }
+
+  .note-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 4px;
   }
 
   .note-copy {
@@ -170,7 +252,6 @@ button {
     padding: 0 10px;
     font-size: 12px;
     color: var(--text-faint);
-    flex-shrink: 0;
   }
 }
 
@@ -191,13 +272,23 @@ footer {
   font-size: 12px;
 }
 
-/* wider containers get a roomier feed and looser header */
-@container wrap (min-width: 640px) {
-  .feed { max-height: 480px; }
+/* wider containers get inline name/handle and a looser header */
+@container wrap (min-width: 560px) {
+  .note-card .note-who {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
 
   header h1 { font-size: 22px; }
 }
 
 @container wrap (max-width: 480px) {
   input[type="number"] { width: 56px; }
+
+  .profile-card .pstats {
+    margin-left: 0;
+    width: 100%;
+    text-align: left;
+  }
 }

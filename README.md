@@ -12,7 +12,7 @@ Use it: <https://tuta-amb.github.io/fedimarkov/>
    - Misskey-compatible API (`/api/users/show` + `/api/users/notes`) for Misskey, Sharkey, Firefish, Iceshrimp, etc.
 3. Post text is cleaned: HTML stripped for Mastodon; MFM functions, plain tags, `?[search]`, markdown links/emphasis/code, `>` quote markers and stray HTML entities unwound; URLs and mentions optionally removed. Duplicate and very short posts can be dropped from training.
 4. Text is tokenized into words, punctuation, emoji and `:custom_emoji:` shortcodes, then trained into a markov chain of selectable order (1-4) with START/END padding, so generated notes have real post shape.
-5. Generated notes land in a scrollable feed - scroll for more, copy per note, reset deals a fresh batch.
+5. The fetched account's profile (avatar, display name, handle, post/follower counts) renders as a profile card, and generated notes land in an infinite-scroll feed of post cards in that account's voice - scroll the page for more, copy per note, reset deals a fresh batch.
 
 Generation details:
 

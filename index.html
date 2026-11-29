@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <main class="wrap">
@@ -58,11 +58,20 @@
   <p id="error" class="error" hidden></p>
 
   <section class="feed-section">
+    <section id="profile" class="profile-card" hidden>
+      <img id="pavatar" class="avatar" alt="" referrerpolicy="no-referrer">
+      <div class="who">
+        <a id="pname" class="pname" href="#" target="_blank" rel="noopener"></a>
+        <span id="phandle" class="phandle"></span>
+      </div>
+      <span id="pstats" class="pstats"></span>
+    </section>
     <div class="row">
       <button id="reset" disabled>reset</button>
       <span id="stats" class="stats"></span>
     </div>
     <div id="feed" class="feed" aria-live="polite"></div>
+    <div id="sentinel" class="sentinel" aria-hidden="true"></div>
   </section>
 
   <footer>
@@ -70,6 +79,6 @@
       the instance must allow cross-origin browser requests.</p>
   </footer>
 </main>
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>
