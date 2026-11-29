@@ -28,18 +28,21 @@ body {
   max-width: 720px;
   margin: 0 auto;
   padding: 24px 16px 48px;
+  container-type: inline-size;
+  container-name: wrap;
 }
 
-header h1 {
-  font-size: 20px;
-  font-weight: 600;
-  margin: 0 0 4px;
-  letter-spacing: 0;
-}
+header {
+  h1 {
+    font-size: 20px;
+    font-weight: 600;
+    margin: 0 0 4px;
+  }
 
-.sub {
-  margin: 0 0 24px;
-  color: var(--text-dim);
+  .sub {
+    margin: 0 0 24px;
+    color: var(--text-dim);
+  }
 }
 
 .row {
@@ -64,7 +67,7 @@ input[type="text"] { flex: 1; font-family: "IBM Plex Mono", monospace; }
 input[type="number"] { width: 72px; }
 select { height: 32px; }
 
-input:focus-visible, select:focus-visible, button:focus-visible {
+:is(input, select, button):focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
@@ -78,13 +81,18 @@ button {
   height: 32px;
   padding: 0 16px;
   cursor: pointer;
+
+  &:hover:not(:disabled) { background: var(--layer-hover); }
+
+  &:disabled { color: var(--text-faint); cursor: not-allowed; }
+
+  &.primary {
+    background: var(--blue);
+    color: #fff;
+
+    &:hover:not(:disabled) { background: var(--blue-hover); }
+  }
 }
-
-button:hover:not(:disabled) { background: var(--layer-hover); }
-button:disabled { color: var(--text-faint); cursor: not-allowed; }
-
-button.primary { background: var(--blue); color: #fff; }
-button.primary:hover:not(:disabled) { background: var(--blue-hover); }
 
 .options {
   display: flex;
@@ -93,16 +101,16 @@ button.primary:hover:not(:disabled) { background: var(--blue-hover); }
   align-items: center;
   margin: 12px 0;
   color: var(--text-dim);
-}
 
-.options label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
+  label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
 
-.options .check input { margin: 0; accent-color: var(--blue); }
+  .check input { margin: 0; accent-color: var(--blue); }
+}
 
 .status {
   min-height: 20px;
@@ -110,6 +118,8 @@ button.primary:hover:not(:disabled) { background: var(--blue-hover); }
   color: var(--text-faint);
   font-family: "IBM Plex Mono", monospace;
   font-size: 12px;
+
+  &:empty { display: none; }
 }
 
 .error {
@@ -121,16 +131,20 @@ button.primary:hover:not(:disabled) { background: var(--blue-hover); }
   font-size: 13px;
 }
 
-.feed-section { margin-top: 16px; }
+.feed-section {
+  margin-top: 16px;
 
-.feed-section .row { margin-bottom: 8px; }
+  .row { margin-bottom: 8px; }
+}
 
 .feed {
-  max-height: 480px;
+  max-height: 60vh;
   overflow-y: auto;
-  border-top: 1px solid var(--border);
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
+
+  /* only frame the feed once it has content */
+  &:has(.note) { border-top: 1px solid var(--border); }
 }
 
 .note {
@@ -140,24 +154,24 @@ button.primary:hover:not(:disabled) { background: var(--blue-hover); }
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
   background: var(--layer);
-}
 
-.note:hover { background: var(--layer-hover); }
+  &:hover { background: var(--layer-hover); }
 
-.note-text {
-  flex: 1;
-  font-size: 14px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
+  .note-text {
+    flex: 1;
+    font-size: 14px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
 
-.note-copy {
-  height: 24px;
-  padding: 0 10px;
-  font-size: 12px;
-  color: var(--text-faint);
-  flex-shrink: 0;
+  .note-copy {
+    height: 24px;
+    padding: 0 10px;
+    font-size: 12px;
+    color: var(--text-faint);
+    flex-shrink: 0;
+  }
 }
 
 .stats {
@@ -165,6 +179,8 @@ button.primary:hover:not(:disabled) { background: var(--blue-hover); }
   font-size: 12px;
   font-family: "IBM Plex Mono", monospace;
   margin-left: auto;
+
+  &:empty { display: none; }
 }
 
 footer {
@@ -173,4 +189,15 @@ footer {
   border-top: 1px solid var(--border);
   color: var(--text-faint);
   font-size: 12px;
+}
+
+/* wider containers get a roomier feed and looser header */
+@container wrap (min-width: 640px) {
+  .feed { max-height: 480px; }
+
+  header h1 { font-size: 22px; }
+}
+
+@container wrap (max-width: 480px) {
+  input[type="number"] { width: 56px; }
 }

@@ -1,6 +1,6 @@
 /* fedimarkov smoke test: fetch real notes from a Sharkey instance, train, generate. */
-'use strict';
-const FM = require('./markov.js');
+
+import * as FM from './markov.js';
 
 async function post(url, body) {
   const res = await fetch(url, {
