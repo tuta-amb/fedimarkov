@@ -211,12 +211,15 @@
       }
       const order = parseInt($('order').value, 10) || 2;
       const cleanOpts = { urls: $('stripurls').checked, mentions: $('stripmentions').checked, mfm: true };
-      chain = new FediMarkov.MarkovChain(order);
-      postsUsed = 0;
+      chain = new FediMarkov.MarkovChain(order, {
+        dedupe: $('dedupe').checked,
+        minWords: parseInt($('minwords').value, 10) || 0,
+      });
       for (const t of texts) {
         const c = FediMarkov.cleanText(t, cleanOpts);
-        if (c) { chain.addPost(c); postsUsed++; }
+        if (c) chain.addPost(c);
       }
+      postsUsed = chain.postCount;
       setStatus(`done - trained on ${postsUsed.toLocaleString()} posts`);
       statsEl.textContent =
         `${postsUsed.toLocaleString()} posts · ${chain.wordCount.toLocaleString()} words · ` +
@@ -263,12 +266,16 @@
 
   function appendNotes(count) {
     if (!chain) return;
-    const maxWords = parseInt($('maxwords').value, 10) || 60;
-    const genOpts = { shape: $('realshape').checked ? 'real' : 'pad' };
+    const genOpts = {
+      shape: $('realshape').checked ? 'real' : 'pad',
+      temperature: parseFloat($('temp').value) || 1,
+      topK: parseInt($('topk').value, 10) || 0,
+      maxWords: parseInt($('maxwords').value, 10) || 0,
+    };
     const frag = document.createDocumentFragment();
     let added = 0;
     for (let i = 0; i < count; i++) {
-      const note = chain.generate(maxWords, null, genOpts);
+      const note = chain.generate(genOpts.maxWords, null, genOpts);
       if (!note) break;
       frag.appendChild(makeNoteEl(note));
       added++;

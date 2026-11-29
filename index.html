@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <main class="wrap">
@@ -36,12 +36,22 @@
       <input id="maxposts" type="number" min="0" step="500" value="0" title="0 = all">
     </label>
     <label>max words
-      <input id="maxwords" type="number" min="5" step="5" value="60">
+      <input id="maxwords" type="number" min="0" step="5" value="0" title="0 = sample a length from the real posts">
+    </label>
+    <label>temp
+      <input id="temp" type="number" min="0.1" max="2" step="0.1" value="1" title="sampling temperature: <1 sharper, >1 wilder">
+    </label>
+    <label>top k
+      <input id="topk" type="number" min="0" step="5" value="0" title="restrict to the k most likely next words; 0 = off">
+    </label>
+    <label>min words
+      <input id="minwords" type="number" min="0" step="1" value="0" title="drop training posts shorter than this; 0 = keep all">
     </label>
     <label class="check"><input id="replies" type="checkbox"> replies</label>
     <label class="check"><input id="realshape" type="checkbox" checked> real starts</label>
     <label class="check"><input id="stripurls" type="checkbox" checked> strip urls</label>
     <label class="check"><input id="stripmentions" type="checkbox"> strip mentions</label>
+    <label class="check"><input id="dedupe" type="checkbox" checked> dedupe</label>
   </section>
 
   <p id="status" class="status" role="status"></p>
@@ -60,7 +70,7 @@
       the instance must allow cross-origin browser requests.</p>
   </footer>
 </main>
-<script src="markov.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="markov.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

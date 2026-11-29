@@ -104,15 +104,41 @@
     return t.trim();
   }
 
+  // Tokenize into words, punctuation, emoji and :custom_emoji: shortcodes as
+  // separate tokens, so 'god' and 'god.' share statistics and emoji chain.
+  const TOKEN_RE = /<3|:[a-zA-Z0-9_+-]+:|\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}])*(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}])*)*|[a-zA-Z0-9]+(?:['\u2019\-_][a-zA-Z0-9]+)*|\.{2,}|\u2026|[^\sa-zA-Z0-9\p{Extended_Pictographic}]/gu;
+
   function tokenize(text) {
-    return text.split(/\s+/).filter(Boolean);
+    return String(text).match(TOKEN_RE) || [];
+  }
+
+  const NO_SPACE_BEFORE = new Set([',', '.', '!', '?', ';', ':', '%', ')', ']', '}', '\u2026', '/', '\u2019', "'", '"']);
+  const NO_SPACE_AFTER = new Set(['(', '[', '{', '/', '\u2018', '\u201C', '"']);
+
+  // Join tokens back to text with natural spacing around punctuation.
+  function detokenize(tokens) {
+    let out = '';
+    for (const t of tokens) {
+      if (!out) { out = t; continue; }
+      if (NO_SPACE_BEFORE.has(t) || /^\.{2,}$/.test(t)) { out += t; continue; }
+      if (NO_SPACE_AFTER.has(out[out.length - 1])) { out += t; continue; }
+      // domains/code: 'console.log', not 'console. log'
+      if (out.endsWith('.') && /^[a-z0-9]/.test(t)) { out += t; continue; }
+      out += ' ' + t;
+    }
+    return out;
   }
 
   const START = '\u0002';
   const END = '\u0003';
 
   class MarkovChain {
-    constructor(order) {
+    // options: {dedupe: bool (drop near-duplicate posts), minWords: int (drop shorter)}
+    constructor(order, options) {
+      const opts = Object.assign({ dedupe: true, minWords: 0 }, options || {});
+      this.dedupe = opts.dedupe;
+      this.minWords = Math.max(0, opts.minWords | 0);
+      this.seen = new Set();
       this.order = Math.max(1, Math.min(4, order || 2));
       // levels[j-1]: Map of j-token context key -> array of next tokens
       // (one entry per occurrence, so frequency is sampling weight).
@@ -131,6 +157,12 @@
     addPost(text) {
       const words = tokenize(text);
       if (words.length === 0) return;
+      if (this.minWords && words.length < this.minWords) return;
+      if (this.dedupe) {
+        const norm = words.join(' ').toLowerCase();
+        if (this.seen.has(norm)) return;
+        this.seen.add(norm);
+      }
       this.postCount++;
       this.wordCount += words.length;
       this.lengths.push(words.length);
@@ -164,6 +196,32 @@
       return null;
     }
 
+    // Sample a target length from the real post-length distribution.
+    _sampleLen(rng) {
+      if (!this.lengths.length) return 60;
+      return Math.max(1, Math.min(100, this.lengths[Math.floor(rng() * this.lengths.length)]));
+    }
+
+    // Weighted pick from a next-token array. temperature flattens (<1
+    // sharpens, >1 flattens) the frequency distribution; topK > 0 restricts
+    // to the K most likely continuations.
+    _pick(nexts, rng, temperature, topK) {
+      if ((!temperature || temperature === 1) && !topK) {
+        return nexts[Math.floor(rng() * nexts.length)];
+      }
+      const counts = new Map();
+      for (const t of nexts) counts.set(t, (counts.get(t) || 0) + 1);
+      const t = Math.max(0.05, temperature || 1);
+      let entries = [...counts.entries()].map(([tok, c]) => [tok, Math.pow(c, 1 / t)]);
+      entries.sort((a, b) => b[1] - a[1]);
+      if (topK > 0) entries = entries.slice(0, topK);
+      let sum = 0;
+      for (const e of entries) sum += e[1];
+      let r = rng() * sum;
+      for (const e of entries) { r -= e[1]; if (r <= 0) return e[0]; }
+      return entries[entries.length - 1][0];
+    }
+
     _walk(opts, rng) {
       const k = this.order;
       let ctx;
@@ -173,18 +231,18 @@
       } else {
         ctx = new Array(k).fill(START);
       }
-      const cap = Math.max(1, opts.maxWords || 60);
+      const cap = opts.maxWords > 0 ? opts.maxWords : this._sampleLen(rng);
       const out = [];
       for (let guard = 0; guard < 4096 && out.length < cap; guard++) {
         const nexts = this._next(ctx, opts.minSamples || 2);
         if (!nexts) break;
-        const next = nexts[Math.floor(rng() * nexts.length)];
+        const next = this._pick(nexts, rng, opts.temperature, opts.topK);
         if (next === END) break;
         out.push(next);
         ctx.push(next);
         ctx = ctx.slice(-k);
       }
-      return out.join(' ');
+      return detokenize(out);
     }
 
     // Fraction of the output's 4-grams that appear verbatim in training
@@ -201,13 +259,14 @@
       return hit / tot;
     }
 
-    // Generate one note. opts: {maxWords, shape ('pad'|'real'), minSamples,
-    // overlapTries, overlapMax}. Retries when the output overlaps training
+    // Generate one note. opts: {maxWords (0 = sample length from posts),
+    // shape ('pad'|'real'), minSamples, overlapTries, overlapMax,
+    // temperature, topK}. Retries when the output overlaps training
     // posts too much, keeping the least-overlapping attempt.
     generate(maxWords, rng, opts) {
       if (this.postCount === 0) return null;
       const rand = rng || Math.random;
-      const o = Object.assign({ maxWords, shape: 'pad', minSamples: 2, overlapTries: 5, overlapMax: 0.6 }, opts || {});
+      const o = Object.assign({ maxWords: maxWords || 0, shape: 'pad', minSamples: 2, overlapTries: 5, overlapMax: 0.6, temperature: 1, topK: 0 }, opts || {});
       let best = null, bestOv = Infinity;
       for (let t = 0; t < Math.max(1, o.overlapTries); t++) {
         const text = this._walk(o, rand);
@@ -220,5 +279,5 @@
     }
   }
 
-  return { MarkovChain, cleanText, stripMfm, stripUrls, stripMentions, stripMarkdown, stripQuoteMarkers, stripTags, stripLinks, stripSearch, decodeEntities, tokenize };
+  return { MarkovChain, cleanText, stripMfm, stripUrls, stripMentions, stripMarkdown, stripQuoteMarkers, stripTags, stripLinks, stripSearch, decodeEntities, tokenize, detokenize };
 });
