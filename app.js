@@ -264,10 +264,11 @@
   function appendNotes(count) {
     if (!chain) return;
     const maxWords = parseInt($('maxwords').value, 10) || 60;
+    const genOpts = { shape: $('realshape').checked ? 'real' : 'pad' };
     const frag = document.createDocumentFragment();
     let added = 0;
     for (let i = 0; i < count; i++) {
-      const note = chain.generate(maxWords);
+      const note = chain.generate(maxWords, null, genOpts);
       if (!note) break;
       frag.appendChild(makeNoteEl(note));
       added++;

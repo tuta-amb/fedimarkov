@@ -108,12 +108,20 @@
     return text.split(/\s+/).filter(Boolean);
   }
 
+  const START = '\u0002';
+  const END = '\u0003';
+
   class MarkovChain {
     constructor(order) {
       this.order = Math.max(1, Math.min(4, order || 2));
-      this.chain = new Map();   // stateKey -> array of next words (one entry per occurrence)
-      this.starts = [];         // stateKeys that begin a post
-      this.terminals = new Set();// stateKeys that end a post
+      // levels[j-1]: Map of j-token context key -> array of next tokens
+      // (one entry per occurrence, so frequency is sampling weight).
+      this.levels = [];
+      for (let j = 1; j <= this.order; j++) this.levels.push(new Map());
+      this.starts = [];        // token arrays (length <= order) that began a real post
+      this.lengths = [];       // word count of every training post
+      this.shingles = new Set(); // 4-gram keys across all posts, for overlap checks
+      this.postTexts = new Set(); // exact normalized posts, for short-output overlap
       this.wordCount = 0;
       this.postCount = 0;
     }
@@ -125,44 +133,90 @@
       if (words.length === 0) return;
       this.postCount++;
       this.wordCount += words.length;
-      const k = this.order;
-      if (words.length <= k) {
-        const key = this._key(words);
-        this.starts.push(key);
-        this.terminals.add(key);
-        return;
+      this.lengths.push(words.length);
+      this.postTexts.add(words.join(' '));
+      for (let i = 0; i + 4 <= words.length; i++) {
+        this.shingles.add(this._key(words.slice(i, i + 4)));
       }
-      this.starts.push(this._key(words.slice(0, k)));
-      this.terminals.add(this._key(words.slice(words.length - k)));
-      for (let i = 0; i + k < words.length; i++) {
-        const key = this._key(words.slice(i, i + k));
-        let arr = this.chain.get(key);
-        if (!arr) { arr = []; this.chain.set(key, arr); }
-        arr.push(words[i + k]);
+      this.starts.push(words.slice(0, this.order));
+      for (let j = 1; j <= this.order; j++) {
+        // Pad the left edge with START, close with END: post shape is learned.
+        const seq = new Array(j).fill(START).concat(words, [END]);
+        const m = this.levels[j - 1];
+        for (let i = 0; i + j < seq.length; i++) {
+          const key = this._key(seq.slice(i, i + j));
+          let arr = m.get(key);
+          if (!arr) { arr = []; m.set(key, arr); }
+          arr.push(seq[i + j]);
+        }
       }
     }
 
-    get stateCount() { return this.chain.size; }
+    get stateCount() { return this.levels[this.order - 1].size; }
 
-    // Generate one note. Returns string, or null if the chain is empty.
-    generate(maxWords, rng) {
-      if (this.starts.length === 0) return null;
-      const rand = rng || Math.random;
-      const cap = Math.max(1, maxWords || 60);
-      let key = this.starts[Math.floor(rand() * this.starts.length)];
-      const out = key.split(STATE_SEP).slice();
+    // Candidate continuations for ctx, backing off to shorter contexts when
+    // the higher-order one has fewer than minSamples samples.
+    _next(ctx, minSamples) {
+      for (let j = Math.min(this.order, ctx.length); j >= 1; j--) {
+        const arr = this.levels[j - 1].get(this._key(ctx.slice(-j)));
+        if (arr && (j === 1 || arr.length >= minSamples)) return arr;
+      }
+      return null;
+    }
+
+    _walk(opts, rng) {
+      const k = this.order;
+      let ctx;
+      if (opts.shape === 'real' && this.starts.length) {
+        ctx = this.starts[Math.floor(rng() * this.starts.length)].slice();
+        while (ctx.length < k) ctx.unshift(START);
+      } else {
+        ctx = new Array(k).fill(START);
+      }
+      const cap = Math.max(1, opts.maxWords || 60);
+      const out = [];
       for (let guard = 0; guard < 4096 && out.length < cap; guard++) {
-        const nexts = this.chain.get(key);
-        const terminal = this.terminals.has(key);
-        // A state that ended a real post ends the generated one too, most of
-        // the time; keep walking sometimes so very common endings don't
-        // truncate everything. Never stop before producing anything.
-        if (out.length > this.order && terminal && (!nexts || nexts.length === 0 || rand() < 0.6)) break;
-        if (!nexts || nexts.length === 0) break;
-        out.push(nexts[Math.floor(rand() * nexts.length)]);
-        key = this._key(out.slice(out.length - this.order));
+        const nexts = this._next(ctx, opts.minSamples || 2);
+        if (!nexts) break;
+        const next = nexts[Math.floor(rng() * nexts.length)];
+        if (next === END) break;
+        out.push(next);
+        ctx.push(next);
+        ctx = ctx.slice(-k);
       }
       return out.join(' ');
+    }
+
+    // Fraction of the output's 4-grams that appear verbatim in training
+    // posts. Outputs under 4 words check exact-post match instead.
+    _overlap(text) {
+      const words = tokenize(text);
+      if (words.length === 0) return 1;
+      if (words.length < 4) return this.postTexts.has(words.join(' ')) ? 1 : 0;
+      let hit = 0, tot = 0;
+      for (let i = 0; i + 4 <= words.length; i++) {
+        tot++;
+        if (this.shingles.has(this._key(words.slice(i, i + 4)))) hit++;
+      }
+      return hit / tot;
+    }
+
+    // Generate one note. opts: {maxWords, shape ('pad'|'real'), minSamples,
+    // overlapTries, overlapMax}. Retries when the output overlaps training
+    // posts too much, keeping the least-overlapping attempt.
+    generate(maxWords, rng, opts) {
+      if (this.postCount === 0) return null;
+      const rand = rng || Math.random;
+      const o = Object.assign({ maxWords, shape: 'pad', minSamples: 2, overlapTries: 5, overlapMax: 0.6 }, opts || {});
+      let best = null, bestOv = Infinity;
+      for (let t = 0; t < Math.max(1, o.overlapTries); t++) {
+        const text = this._walk(o, rand);
+        if (!text) continue;
+        const ov = this._overlap(text);
+        if (ov < bestOv) { best = text; bestOv = ov; }
+        if (ov <= o.overlapMax) break;
+      }
+      return best;
     }
   }
 
