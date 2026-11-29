@@ -36,6 +36,17 @@ async function post(url, body) {
   console.log('mfm clean:', JSON.stringify(cleaned));
   if (cleaned.includes('$[') || cleaned.includes('http')) throw new Error('mfm/url strip failed');
 
+  // formatting-leak stripping sanity
+  const dirty = '> quoted line\n<center>**bold** and `code`</center> &gt; escaped\n```\nfenced\n```\na < b <3 ~~gone~~';
+  const clean2 = FM.cleanText(dirty, { urls: true });
+  console.log('markup clean:', JSON.stringify(clean2));
+  if (/&gt;/.test(clean2) || clean2.includes('`') ||
+      clean2.includes('**') || clean2.includes('~~') || /<\/?(center|b|i|s|u)>/i.test(clean2) ||
+      /^[ \t]*>/m.test(clean2)) {
+    throw new Error('markup strip failed');
+  }
+  if (!clean2.includes('a < b <3')) throw new Error('markup strip ate literal text: ' + JSON.stringify(clean2));
+
   for (const order of [1, 2, 3]) {
     const chain = new FM.MarkovChain(order);
     let used = 0;

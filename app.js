@@ -6,11 +6,10 @@
   const input = $('handle');
   const fetchBtn = $('fetch');
   const stopBtn = $('stop');
-  const genBtn = $('generate');
-  const copyBtn = $('copy');
+  const resetBtn = $('reset');
   const statusEl = $('status');
   const errorEl = $('error');
-  const outputEl = $('output');
+  const feedEl = $('feed');
   const statsEl = $('stats');
 
   let abort = false;
@@ -178,7 +177,7 @@
   async function run() {
     abort = false;
     setError('');
-    outputEl.value = '';
+    clearFeed();
     statsEl.textContent = '';
     chain = null;
     let target;
@@ -222,7 +221,7 @@
       statsEl.textContent =
         `${postsUsed.toLocaleString()} posts · ${chain.wordCount.toLocaleString()} words · ` +
         `${chain.stateCount.toLocaleString()} states · order ${chain.order}`;
-      generate();
+      resetFeed();
     } catch (e) {
       setStatus('failed');
       setError(e.message + ' - if this is a CORS error, the instance blocks browser access');
@@ -231,25 +230,70 @@
     }
   }
 
-  function generate() {
-    if (!chain) return;
-    const note = chain.generate(parseInt($('maxwords').value, 10) || 60);
-    outputEl.value = note || '(empty chain)';
-    copyBtn.disabled = !note;
+  // ---------- feed ----------
+
+  const FEED_BATCH = 20;
+
+  function clearFeed() {
+    feedEl.textContent = '';
+    resetBtn.disabled = true;
   }
+
+  function makeNoteEl(text) {
+    const note = document.createElement('div');
+    note.className = 'note';
+    const span = document.createElement('span');
+    span.className = 'note-text';
+    span.textContent = text;
+    const btn = document.createElement('button');
+    btn.className = 'note-copy';
+    btn.textContent = 'copy';
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = 'copied';
+        setTimeout(() => { btn.textContent = 'copy'; }, 1200);
+      } catch (err) { /* clipboard blocked; user can select text */ }
+    });
+    note.appendChild(span);
+    note.appendChild(btn);
+    return note;
+  }
+
+  function appendNotes(count) {
+    if (!chain) return;
+    const maxWords = parseInt($('maxwords').value, 10) || 60;
+    const frag = document.createDocumentFragment();
+    let added = 0;
+    for (let i = 0; i < count; i++) {
+      const note = chain.generate(maxWords);
+      if (!note) break;
+      frag.appendChild(makeNoteEl(note));
+      added++;
+    }
+    if (added) {
+      feedEl.appendChild(frag);
+      resetBtn.disabled = false;
+    }
+  }
+
+  // Reset = clear the feed and deal a fresh batch.
+  function resetFeed() {
+    clearFeed();
+    appendNotes(FEED_BATCH);
+  }
+
+  // Infinite scroll: deal more notes when nearing the bottom.
+  feedEl.addEventListener('scroll', () => {
+    if (!chain || !feedEl.childElementCount) return;
+    if (feedEl.scrollTop + feedEl.clientHeight >= feedEl.scrollHeight - 200) {
+      appendNotes(10);
+    }
+  });
 
   fetchBtn.addEventListener('click', run);
   stopBtn.addEventListener('click', () => { abort = true; setStatus('stopping after current page...'); });
-  genBtn.addEventListener('click', generate);
-  copyBtn.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(outputEl.value);
-      copyBtn.textContent = 'copied';
-      setTimeout(() => { copyBtn.textContent = 'copy'; }, 1200);
-    } catch (e) {
-      outputEl.select();
-      document.execCommand('copy');
-    }
-  });
+  resetBtn.addEventListener('click', resetFeed);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !fetchBtn.disabled) run(); });
 })();

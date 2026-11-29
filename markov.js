@@ -24,6 +24,42 @@
     return out;
   }
 
+  // Decode the few HTML entities that leak through when a source was
+  // already text (Misskey notes) but its author typed escaped markup.
+  function decodeEntities(text) {
+    return text
+      .replace(/&gt;/gi, '>')
+      .replace(/&lt;/gi, '<')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#0?39;|&apos;/gi, "'")
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&');
+  }
+
+  // Remove MFM plain tags (<center>, <small>, <i>, <b>, <u>, <s>, <plain>)
+  // and any other stray html-ish tags. Requires a letter after '<', so
+  // literal text like 'a < b' or '<3' survives.
+  function stripTags(text) {
+    return text.replace(/<\/?[a-zA-Z][^>]*>/g, ' ');
+  }
+
+  // Unwrap markdown-ish emphasis and code, keeping the inner text.
+  function stripMarkdown(text) {
+    let t = text;
+    t = t.replace(/```([\s\S]*?)```/g, '$1');   // code fences
+    t = t.replace(/`([^`]*)`/g, '$1');           // inline code
+    t = t.replace(/\*\*\*([^*]*)\*\*\*/g, '$1');
+    t = t.replace(/\*\*([^*]*)\*\*/g, '$1');     // bold
+    t = t.replace(/__([^_]*)__/g, '$1');
+    t = t.replace(/~~([^~]*)~~/g, '$1');         // strikethrough
+    return t;
+  }
+
+  // Drop '> ' quote markers (MFM/markdown blockquotes) at line starts.
+  function stripQuoteMarkers(text) {
+    return text.replace(/^[ \t]*(?:>[ \t]?)+/gm, '');
+  }
+
   function stripUrls(text) {
     return text.replace(/https?:\/\/[^\s<>"')]+/gi, ' ');
   }
@@ -38,7 +74,11 @@
   function cleanText(raw, options) {
     const opts = Object.assign({ urls: true, mentions: false, mfm: true }, options || {});
     let t = String(raw == null ? '' : raw);
+    t = decodeEntities(t);
     if (opts.mfm) t = stripMfm(t);
+    t = stripTags(t);
+    t = stripMarkdown(t);
+    t = stripQuoteMarkers(t);
     if (opts.urls) t = stripUrls(t);
     if (opts.mentions) t = stripMentions(t);
     // Misskey/Sharkey quote-of-url lines and stray markup whitespace
@@ -109,5 +149,5 @@
     }
   }
 
-  return { MarkovChain, cleanText, stripMfm, stripUrls, stripMentions, tokenize };
+  return { MarkovChain, cleanText, stripMfm, stripUrls, stripMentions, stripMarkdown, stripQuoteMarkers, stripTags, decodeEntities, tokenize };
 });

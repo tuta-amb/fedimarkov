@@ -10,8 +10,8 @@ Use it: <https://tuta-amb.github.io/fedimarkov/>
 2. The app sniffs the instance's software via nodeinfo, then pages through their posts:
    - Mastodon-compatible API (`/api/v1/accounts/lookup` + `/statuses`) for Mastodon, Pleroma/Akkoma, GoToSocial, etc.
    - Misskey-compatible API (`/api/users/show` + `/api/users/notes`) for Misskey, Sharkey, Firefish, Iceshrimp, etc.
-3. Post text is cleaned (HTML stripped for Mastodon, MFM function syntax unwound for Misskey, URLs optionally removed) and fed into a markov chain of selectable order (1-4).
-4. Generate, regenerate, copy.
+3. Post text is cleaned (HTML stripped for Mastodon; MFM functions, plain tags, markdown emphasis/code, `>` quote markers and stray HTML entities unwound for Misskey and friends; URLs optionally removed) and fed into a markov chain of selectable order (1-4).
+4. Generated notes land in a scrollable feed - scroll for more, copy per note, reset deals a fresh batch.
 
 Limitations:
 

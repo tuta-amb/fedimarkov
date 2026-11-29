@@ -46,13 +46,12 @@
   <p id="status" class="status" role="status"></p>
   <p id="error" class="error" hidden></p>
 
-  <section class="result">
-    <textarea id="output" readonly rows="4" placeholder="generated note appears here"></textarea>
+  <section class="feed-section">
     <div class="row">
-      <button id="generate" class="primary">generate</button>
-      <button id="copy" disabled>copy</button>
+      <button id="reset" disabled>reset</button>
       <span id="stats" class="stats"></span>
     </div>
+    <div id="feed" class="feed" aria-live="polite"></div>
   </section>
 
   <footer>
