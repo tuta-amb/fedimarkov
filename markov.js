@@ -12,16 +12,31 @@
 
   // Remove MFM (Misskey Flavored Markdown) function wrappers, keeping inner text.
   // $[name content] -> content, innermost first so nesting unwinds.
+  // Name/args: any run of non-space non-brackets ($[flip.h,v ...], $[border.color=red,width=2 ...]).
+  // Content must be bracket-free: convert markdown links first (see cleanText).
   function stripMfm(text) {
     let out = text;
     let prev = null;
     let guard = 0;
     while (prev !== out && guard < 50) {
       prev = out;
-      out = out.replace(/\$\[[a-zA-Z0-9_.-]+(?:=[^\s\[\]]+)?[ \t]+([^\[\]]*)\]/g, '$1');
+      out = out.replace(/\$\[[^\s\[\]]+[ \t]+([^\[\]]*)\]/g, '$1');
       guard++;
     }
-    return out;
+    // Anything still unparseable (brackets inside content): drop the marker, keep the text.
+    return out.replace(/\$\[/g, '');
+  }
+
+  // MFM search syntax ?[query] -> query, eating an optional trailing (url)
+  function stripSearch(text) {
+    return text.replace(/\?\[([^\[\]]*)\](\([^)\s]*\))?/g, '$1');
+  }
+
+  // Markdown links/images [text](url) / ![alt](url) -> text/alt.
+  // Runs before stripMfm so link brackets don't break MFM unwinding.
+  // Text group excludes '[' so nested $[... [x](y)] matches the inner link.
+  function stripLinks(text) {
+    return text.replace(/!?\[([^\[\]]*)\]\([^)\s]*\)/g, '$1');
   }
 
   // Decode the few HTML entities that leak through when a source was
@@ -75,6 +90,8 @@
     const opts = Object.assign({ urls: true, mentions: false, mfm: true }, options || {});
     let t = String(raw == null ? '' : raw);
     t = decodeEntities(t);
+    t = stripSearch(t);
+    t = stripLinks(t);
     if (opts.mfm) t = stripMfm(t);
     t = stripTags(t);
     t = stripMarkdown(t);
@@ -149,5 +166,5 @@
     }
   }
 
-  return { MarkovChain, cleanText, stripMfm, stripUrls, stripMentions, stripMarkdown, stripQuoteMarkers, stripTags, decodeEntities, tokenize };
+  return { MarkovChain, cleanText, stripMfm, stripUrls, stripMentions, stripMarkdown, stripQuoteMarkers, stripTags, stripLinks, stripSearch, decodeEntities, tokenize };
 });

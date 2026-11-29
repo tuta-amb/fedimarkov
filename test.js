@@ -47,6 +47,14 @@ async function post(url, body) {
   }
   if (!clean2.includes('a < b <3')) throw new Error('markup strip ate literal text: ' + JSON.stringify(clean2));
 
+  // MFM with comma args, markdown links inside functions, search syntax
+  const mfm2 = '$[flip.h,v flipped,] and $[border video: [label](https://example.com/v) <small>replayed with ?[silicate](https://example.com/mod)</small>]';
+  const clean3 = FM.cleanText(mfm2, { urls: true });
+  console.log('mfm2 clean:', JSON.stringify(clean3));
+  if (clean3.includes('$[') || /\[[^\]]*\]\(/.test(clean3) || clean3.includes('?[') || /<\/?small>/i.test(clean3) || clean3.includes('http')) {
+    throw new Error('mfm2 strip failed: ' + JSON.stringify(clean3));
+  }
+
   for (const order of [1, 2, 3]) {
     const chain = new FM.MarkovChain(order);
     let used = 0;
