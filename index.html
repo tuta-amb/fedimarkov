@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fedimarkov</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>fedimarkov</h1>
+    <p class="sub">fetch someone's public fedi posts, train a markov chain, generate new notes. all client-side.</p>
+  </header>
+
+  <section class="row">
+    <input id="handle" type="text" spellcheck="false" autocomplete="off"
+      placeholder="@user@instance.tld or https://instance/@user" aria-label="fedi handle">
+    <button id="fetch" class="primary">fetch</button>
+    <button id="stop" hidden>stop</button>
+  </section>
+
+  <section class="options">
+    <label>order
+      <select id="order">
+        <option value="1">1</option>
+        <option value="2" selected>2</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+      </select>
+    </label>
+    <label>max posts
+      <input id="maxposts" type="number" min="0" step="500" value="0" title="0 = all">
+    </label>
+    <label>max words
+      <input id="maxwords" type="number" min="5" step="5" value="60">
+    </label>
+    <label class="check"><input id="replies" type="checkbox"> replies</label>
+    <label class="check"><input id="stripurls" type="checkbox" checked> strip urls</label>
+    <label class="check"><input id="stripmentions" type="checkbox"> strip mentions</label>
+  </section>
+
+  <p id="status" class="status" role="status"></p>
+  <p id="error" class="error" hidden></p>
+
+  <section class="result">
+    <textarea id="output" readonly rows="4" placeholder="generated note appears here"></textarea>
+    <div class="row">
+      <button id="generate" class="primary">generate</button>
+      <button id="copy" disabled>copy</button>
+      <span id="stats" class="stats"></span>
+    </div>
+  </section>
+
+  <footer>
+    <p>works with mastodon-compatible and misskey-compatible instances. public posts only; boosts are skipped.
+      the instance must allow cross-origin browser requests.</p>
+  </footer>
+</main>
+<script src="markov.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

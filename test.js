@@ -1,0 +1,54 @@
+/* fedimarkov smoke test: fetch real notes from a Sharkey instance, train, generate. */
+'use strict';
+const FM = require('./markov.js');
+
+async function post(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(url + ' -> HTTP ' + res.status);
+  return res.json();
+}
+
+(async () => {
+  const host = 'mk.absturztau.be';
+  const u = await post(`https://${host}/api/users/show`, { username: 'stag', host: null });
+  console.log('user:', u.username, 'notes:', u.notesCount);
+
+  const texts = [];
+  let untilId = null;
+  for (let page = 0; page < 5; page++) {
+    const body = { userId: u.id, limit: 100, withRenotes: false, withReplies: false, withChannelNotes: false, withFiles: false };
+    if (untilId) body.untilId = untilId;
+    const notes = await post(`https://${host}/api/users/notes`, body);
+    if (!notes.length) break;
+    for (const n of notes) if (typeof n.text === 'string' && n.text.trim()) texts.push(n.text);
+    untilId = notes[notes.length - 1].id;
+  }
+  console.log('fetched notes with text:', texts.length);
+  if (texts.length < 50) throw new Error('suspiciously few notes');
+
+  // MFM + URL stripping sanity
+  const mfmSample = 'hello $[spin.fast world] and $[x2 $[bounce deep]] https://example.com/x';
+  const cleaned = FM.cleanText(mfmSample, { urls: true });
+  console.log('mfm clean:', JSON.stringify(cleaned));
+  if (cleaned.includes('$[') || cleaned.includes('http')) throw new Error('mfm/url strip failed');
+
+  for (const order of [1, 2, 3]) {
+    const chain = new FM.MarkovChain(order);
+    let used = 0;
+    for (const t of texts) {
+      const c = FM.cleanText(t, { urls: true });
+      if (c) { chain.addPost(c); used++; }
+    }
+    console.log(`\norder ${order}: ${used} posts, ${chain.wordCount} words, ${chain.stateCount} states`);
+    for (let i = 0; i < 5; i++) {
+      const g = chain.generate(60);
+      if (!g) throw new Error('generate returned null');
+      console.log('  >', g.slice(0, 140));
+    }
+  }
+  console.log('\nOK');
+})().catch((e) => { console.error('FAIL:', e.message); process.exit(1); });
